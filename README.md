@@ -2,6 +2,10 @@
 
 Bu proje, temel bir market alışveriş uygulamasının **Clean Code**, **SOLID prensipleri**, **Kurumsal Katmanlı Mimari (MVC)**, **Observer (Gözlemci) Tasarım Deseni**, **Stok & Kasa Yönetimi** ve modern bir **Süpermarket POS Grafiksel Kullanıcı Arayüzü (GUI)** ile kurumsal düzeyde bir perakende yazılımına dönüştürülmüş halidir.
 
+## 📸 Ekran Görüntüsü
+
+![X-Market POS Kasa Ekranı](docs/pos-ekran.png)
+
 ---
 
 ## ⚡ HIZLI BAŞLATMA (Nasıl Çalıştırılır?)
