@@ -16,6 +16,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.JTableHeader;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -28,12 +29,33 @@ import java.util.List;
  * Ürün kataloğu, dinamik arama, sepet yönetimi, KDV/indirim hesaplama ve fiş yazdırma içerir.
  */
 public class MarketPosGui extends JFrame implements CartEventListener {
+    // Uyumlu, sakin bir palet: nötr gri-mavi tonlar + tek ana renk (zümrüt yeşili)
+    private static final Color APP_BACKGROUND = new Color(241, 245, 249);   // slate-100
+    private static final Color SURFACE = Color.WHITE;
+    private static final Color SURFACE_ALT = new Color(248, 250, 252);      // slate-50
+    private static final Color TEXT_PRIMARY = new Color(15, 23, 42);        // slate-900
+    private static final Color TEXT_SECONDARY = new Color(100, 116, 139);   // slate-500
+    private static final Color TEXT_MUTED = new Color(148, 163, 184);       // slate-400
+    private static final Color BORDER = new Color(226, 232, 240);           // slate-200
+    private static final Color ACCENT = new Color(5, 150, 105);             // emerald-600
+    private static final Color ACCENT_DARK = new Color(4, 120, 87);         // emerald-700
+    private static final Color ACCENT_SOFT = new Color(209, 250, 229);      // emerald-100
+    private static final Color WARNING_SOFT = new Color(254, 243, 199);     // amber-100
+    private static final Color WARNING_TEXT = new Color(146, 64, 14);       // amber-800
+    private static final Color WARNING_BORDER = new Color(252, 211, 77);    // amber-300
+    private static final Color DANGER = new Color(220, 38, 38);             // red-600
+    private static final Color DANGER_SOFT = new Color(254, 226, 226);      // red-100
+    private static final Color DANGER_TEXT = new Color(185, 28, 28);        // red-700
+    private static final Color DANGER_BORDER = new Color(252, 165, 165);    // red-300
+    private static final Color DISABLED_BG = new Color(241, 245, 249);
+
     private final MarketController controller;
 
     // Sol: Ürün Listesi Bileşenleri
     private JPanel productsGridPanel;
     private JTextField searchField;
     private ProductCategory currentCategoryFilter = null;
+    private final java.util.Map<RoundedButton, ProductCategory> categoryPillButtons = new java.util.LinkedHashMap<>();
 
     // Sağ: Sepet ve Kasa Bileşenleri
     private JTable cartTable;
@@ -62,7 +84,7 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         setSize(1240, 800);
         setMinimumSize(new Dimension(1080, 720));
         setLocationRelativeTo(null);
-        getContentPane().setBackground(new Color(20, 23, 28));
+        getContentPane().setBackground(APP_BACKGROUND);
         setLayout(new BorderLayout(15, 15));
     }
 
@@ -72,9 +94,14 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         // Ana İçerik: Sol (Ürünler) ve Sağ (Sepet/Kasa)
         JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, createProductCatalogPanel(), createCartPanel());
         splitPane.setResizeWeight(0.62);
-        splitPane.setDividerSize(4);
+        splitPane.setDividerSize(6);
+        if (splitPane.getUI() instanceof javax.swing.plaf.basic.BasicSplitPaneUI ui) {
+            ui.getDivider().setBorder(null);
+            ui.getDivider().setBackground(APP_BACKGROUND);
+        }
         splitPane.setBorder(null);
         splitPane.setOpaque(false);
+        splitPane.setBackground(APP_BACKGROUND);
         add(splitPane, BorderLayout.CENTER);
 
         add(createFooterPanel(), BorderLayout.SOUTH);
@@ -82,24 +109,27 @@ public class MarketPosGui extends JFrame implements CartEventListener {
 
     private JPanel createHeaderPanel() {
         JPanel header = new JPanel(new BorderLayout());
-        header.setBackground(new Color(28, 32, 40));
-        header.setBorder(new EmptyBorder(12, 20, 12, 20));
+        header.setBackground(SURFACE);
+        header.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER),
+                new EmptyBorder(12, 20, 12, 20)
+        ));
 
         JLabel title = new JLabel("🏪 X-MARKET SUPERSTORE POS TERMINAL");
         title.setFont(new Font("Segoe UI", Font.BOLD, 18));
-        title.setForeground(new Color(245, 245, 250));
+        title.setForeground(TEXT_PRIMARY);
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 15, 0));
         right.setOpaque(false);
 
         liveClockLabel = new JLabel();
         liveClockLabel.setFont(new Font("Consolas", Font.BOLD, 15));
-        liveClockLabel.setForeground(new Color(0, 215, 255));
+        liveClockLabel.setForeground(ACCENT_DARK);
 
-        JButton btnManage = createStyledButton("📦 Ürün / Stok Yönetimi", new Color(48, 55, 68), Color.WHITE);
+        JButton btnManage = createSecondaryButton("📦 Ürün / Stok Yönetimi");
         btnManage.addActionListener(e -> openStockManagerDialog());
 
-        JButton btnReset = createStyledButton("🔄 Kataloğu Sıfırla", new Color(48, 55, 68), Color.LIGHT_GRAY);
+        JButton btnReset = createSecondaryButton("🔄 Kataloğu Sıfırla");
         btnReset.addActionListener(e -> {
             int c = JOptionPane.showConfirmDialog(this, "Ürün kataloğu ve sepet varsayılana sıfırlansın mı?", "Onay", JOptionPane.YES_NO_OPTION);
             if (c == JOptionPane.YES_OPTION) {
@@ -128,18 +158,23 @@ public class MarketPosGui extends JFrame implements CartEventListener {
 
         // Arama Girişi
         JPanel searchBox = new JPanel(new BorderLayout(8, 0));
-        searchBox.setBackground(new Color(32, 36, 45));
-        searchBox.setBorder(new EmptyBorder(8, 12, 8, 12));
+        searchBox.setBackground(SURFACE);
+        searchBox.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER, 1),
+                new EmptyBorder(8, 12, 8, 12)
+        ));
 
         JLabel lblSearch = new JLabel("🔍");
         lblSearch.setFont(new Font("Segoe UI", Font.PLAIN, 16));
-        lblSearch.setForeground(new Color(150, 160, 175));
+        lblSearch.setForeground(TEXT_SECONDARY);
 
         searchField = new JTextField();
         searchField.setFont(new Font("Segoe UI", Font.PLAIN, 14));
-        searchField.setBackground(new Color(32, 36, 45));
-        searchField.setForeground(Color.WHITE);
-        searchField.setCaretColor(Color.WHITE);
+        searchField.setBackground(SURFACE);
+        searchField.setForeground(TEXT_PRIMARY);
+        searchField.setCaretColor(ACCENT);
+        searchField.setSelectionColor(ACCENT_SOFT);
+        searchField.setSelectedTextColor(TEXT_PRIMARY);
         searchField.setBorder(null);
         searchField.getDocument().addDocumentListener(new DocumentListener() {
             public void insertUpdate(DocumentEvent e) { filterProducts(); }
@@ -167,6 +202,7 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         catScroll.setBorder(null);
         catScroll.setPreferredSize(new Dimension(100, 48));
         topFilter.add(catScroll, BorderLayout.SOUTH);
+        updatePillStyles();
 
         panel.add(topFilter, BorderLayout.NORTH);
 
@@ -186,8 +222,11 @@ public class MarketPosGui extends JFrame implements CartEventListener {
 
     private JPanel createCartPanel() {
         JPanel cartPanel = new JPanel(new BorderLayout(10, 10));
-        cartPanel.setBackground(new Color(28, 32, 40));
-        cartPanel.setBorder(new EmptyBorder(15, 15, 15, 15));
+        cartPanel.setBackground(SURFACE);
+        cartPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 1, 0, 0, BORDER),
+                new EmptyBorder(15, 15, 15, 15)
+        ));
 
         // Başlık
         JPanel cartHeader = new JPanel(new BorderLayout());
@@ -195,14 +234,14 @@ public class MarketPosGui extends JFrame implements CartEventListener {
 
         JLabel cartTitle = new JLabel("🛒 ALIŞVERİŞ SEPETİ");
         cartTitle.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        cartTitle.setForeground(Color.WHITE);
+        cartTitle.setForeground(TEXT_PRIMARY);
 
         lblCartBadge = new JLabel("0 Ürün", SwingConstants.CENTER);
         lblCartBadge.setFont(new Font("Segoe UI", Font.BOLD, 12));
-        lblCartBadge.setForeground(Color.WHITE);
+        lblCartBadge.setForeground(ACCENT_DARK);
         lblCartBadge.setOpaque(true);
-        lblCartBadge.setBackground(new Color(38, 140, 85));
-        lblCartBadge.setBorder(new EmptyBorder(3, 8, 3, 8));
+        lblCartBadge.setBackground(ACCENT_SOFT);
+        lblCartBadge.setBorder(new EmptyBorder(4, 10, 4, 10));
 
         cartHeader.add(cartTitle, BorderLayout.WEST);
         cartHeader.add(lblCartBadge, BorderLayout.EAST);
@@ -215,17 +254,13 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         };
 
         cartTable = new JTable(cartTableModel);
-        cartTable.setBackground(new Color(34, 38, 48));
-        cartTable.setForeground(Color.WHITE);
-        cartTable.setSelectionBackground(new Color(0, 140, 220));
-        cartTable.setSelectionForeground(Color.WHITE);
+        cartTable.setBackground(SURFACE);
+        cartTable.setForeground(TEXT_PRIMARY);
         cartTable.setRowHeight(32);
         cartTable.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        cartTable.getTableHeader().setBackground(new Color(45, 50, 62));
-        cartTable.getTableHeader().setForeground(Color.WHITE);
-        cartTable.getTableHeader().setFont(new Font("Segoe UI", Font.BOLD, 12));
+        styleTable(cartTable);
 
-        DefaultTableCellRenderer center = new DefaultTableCellRenderer();
+        DefaultTableCellRenderer center = createCellRenderer();
         center.setHorizontalAlignment(SwingConstants.CENTER);
         cartTable.getColumnModel().getColumn(0).setPreferredWidth(40);
         cartTable.getColumnModel().getColumn(0).setCellRenderer(center);
@@ -233,22 +268,28 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         cartTable.getColumnModel().getColumn(2).setCellRenderer(center);
 
         JScrollPane cartScroll = new JScrollPane(cartTable);
-        cartScroll.getViewport().setBackground(new Color(34, 38, 48));
-        cartScroll.setBorder(BorderFactory.createLineBorder(new Color(50, 55, 68)));
+        cartScroll.getViewport().setBackground(SURFACE);
+        cartScroll.setBorder(BorderFactory.createLineBorder(BORDER, 1));
+        cartScroll.getViewport().setBackground(SURFACE);
         cartPanel.add(cartScroll, BorderLayout.CENTER);
 
         // Sepet Kontrol & Özet Paneli
         JPanel summaryPanel = new JPanel();
         summaryPanel.setLayout(new BoxLayout(summaryPanel, BoxLayout.Y_AXIS));
-        summaryPanel.setOpaque(false);
-        summaryPanel.setBorder(new EmptyBorder(10, 0, 0, 0));
+        summaryPanel.setOpaque(true);
+        summaryPanel.setBackground(SURFACE_ALT);
+        summaryPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                new EmptyBorder(10, 10, 10, 10)
+        ));
 
         // Adet Azalt / Çıkar Butonları
         JPanel itemActions = new JPanel(new GridLayout(1, 2, 8, 0));
         itemActions.setOpaque(false);
-        itemActions.setMaximumSize(new Dimension(500, 32));
+        itemActions.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
+        itemActions.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JButton btnDec = createStyledButton("➖ 1 Adet Azalt", new Color(55, 62, 75), Color.WHITE);
+        JButton btnDec = createSecondaryButton("➖ 1 Adet Azalt");
         btnDec.addActionListener(e -> {
             int row = cartTable.getSelectedRow();
             if (row >= 0) {
@@ -257,7 +298,7 @@ public class MarketPosGui extends JFrame implements CartEventListener {
             }
         });
 
-        JButton btnRem = createStyledButton("🗑️ Ürünü Çıkar", new Color(180, 45, 55), Color.WHITE);
+        JButton btnRem = createStyledButton("🗑️ Ürünü Çıkar", DANGER_SOFT, DANGER_TEXT, DANGER_BORDER);
         btnRem.addActionListener(e -> {
             int row = cartTable.getSelectedRow();
             if (row >= 0) {
@@ -271,37 +312,41 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         summaryPanel.add(itemActions);
         summaryPanel.add(Box.createVerticalStrut(12));
 
-        // Hesap Satırları
-        lblSubtotal = createSummaryLabel("Ara Toplam:", "0.00 ₺");
-        lblDiscount = createSummaryLabel("İndirim Tutarı:", "0.00 ₺");
-        lblTax = createSummaryLabel("KDV Tutarı (%10):", "0.00 ₺");
-        lblTotal = createSummaryLabel("GENEL TOPLAM:", "0.00 ₺");
-        lblTotal.setFont(new Font("Segoe UI", Font.BOLD, 18));
-        lblTotal.setForeground(new Color(0, 230, 118));
+        // Hesap Satırları (solda başlık, sağda tutar)
+        lblSubtotal = createValueLabel(false);
+        lblDiscount = createValueLabel(false);
+        lblTax = createValueLabel(false);
+        lblTotal = createValueLabel(true);
 
-        summaryPanel.add(lblSubtotal);
+        summaryPanel.add(createSummaryRow("Ara Toplam", lblSubtotal, false));
         summaryPanel.add(Box.createVerticalStrut(4));
-        summaryPanel.add(lblDiscount);
+        summaryPanel.add(createSummaryRow("İndirim Tutarı", lblDiscount, false));
         summaryPanel.add(Box.createVerticalStrut(4));
-        summaryPanel.add(lblTax);
+        summaryPanel.add(createSummaryRow("KDV Tutarı (%10)", lblTax, false));
         summaryPanel.add(Box.createVerticalStrut(8));
-        summaryPanel.add(new JSeparator());
+        JSeparator sep = new JSeparator();
+        sep.setForeground(BORDER);
+        sep.setBackground(SURFACE_ALT);
+        sep.setMaximumSize(new Dimension(Integer.MAX_VALUE, 2));
+        sep.setAlignmentX(Component.LEFT_ALIGNMENT);
+        summaryPanel.add(sep);
         summaryPanel.add(Box.createVerticalStrut(8));
-        summaryPanel.add(lblTotal);
+        summaryPanel.add(createSummaryRow("GENEL TOPLAM", lblTotal, true));
         summaryPanel.add(Box.createVerticalStrut(14));
 
         // İndirim ve Ödeme Butonları
         JPanel checkoutActions = new JPanel(new GridLayout(2, 1, 0, 8));
         checkoutActions.setOpaque(false);
-        checkoutActions.setMaximumSize(new Dimension(500, 85));
+        checkoutActions.setMaximumSize(new Dimension(Integer.MAX_VALUE, 90));
+        checkoutActions.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        JButton btnDiscount = createStyledButton("🏷️ %10 İndirim Kuponu Uygula", new Color(190, 140, 20), Color.WHITE);
+        JButton btnDiscount = createStyledButton("🏷️ %10 İndirim Kuponu Uygula", WARNING_SOFT, WARNING_TEXT, WARNING_BORDER);
         btnDiscount.addActionListener(e -> {
             controller.applyDiscount(0.10);
             JOptionPane.showMessageDialog(this, "%10 Kupon İndirimi Sepete Uygulandı!", "İndirim", JOptionPane.INFORMATION_MESSAGE);
         });
 
-        JButton btnCheckout = createStyledButton("💳 ÖDEME YAP & FİŞ AL", new Color(0, 168, 85), Color.WHITE);
+        JButton btnCheckout = createStyledButton("💳 ÖDEME YAP & FİŞ AL", ACCENT, Color.WHITE, null);
         btnCheckout.setFont(new Font("Segoe UI", Font.BOLD, 15));
         btnCheckout.addActionListener(e -> openCheckoutDialog());
 
@@ -313,44 +358,62 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         return cartPanel;
     }
 
-    private JLabel createSummaryLabel(String title, String val) {
-        JLabel lbl = new JLabel(String.format("%-22s %12s", title, val));
-        lbl.setFont(new Font("Segoe UI", Font.PLAIN, 13));
-        lbl.setForeground(new Color(200, 210, 225));
-        lbl.setAlignmentX(Component.LEFT_ALIGNMENT);
+    private JLabel createValueLabel(boolean emphasized) {
+        JLabel lbl = new JLabel("0,00 ₺", SwingConstants.RIGHT);
+        lbl.setFont(new Font("Segoe UI", Font.BOLD, emphasized ? 20 : 13));
+        lbl.setForeground(emphasized ? ACCENT_DARK : TEXT_PRIMARY);
         return lbl;
     }
 
+    private JPanel createSummaryRow(String title, JLabel valueLabel, boolean emphasized) {
+        JPanel row = new JPanel(new BorderLayout(10, 0));
+        row.setOpaque(false);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel titleLabel = new JLabel(title);
+        titleLabel.setFont(new Font("Segoe UI", emphasized ? Font.BOLD : Font.PLAIN, emphasized ? 16 : 13));
+        titleLabel.setForeground(emphasized ? TEXT_PRIMARY : TEXT_SECONDARY);
+        titleLabel.setBorder(new EmptyBorder(0, 0, 0, 6));
+        row.add(titleLabel, BorderLayout.WEST);
+        row.add(valueLabel, BorderLayout.EAST);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height + 4));
+        return row;
+    }
+
     private JButton createPillButton(String text, ProductCategory category) {
-        JButton btn = new JButton(text);
+        RoundedButton btn = new RoundedButton(text, SURFACE, TEXT_SECONDARY, BORDER, 999);
         btn.setFont(new Font("Segoe UI", Font.BOLD, 11));
-        btn.setBackground(new Color(40, 45, 56));
-        btn.setForeground(Color.WHITE);
-        btn.setFocusPainted(false);
-        btn.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(60, 68, 85), 1),
-                BorderFactory.createEmptyBorder(6, 12, 6, 12)
-        ));
-        btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btn.setBorder(BorderFactory.createEmptyBorder(6, 14, 6, 14));
         btn.addActionListener(e -> {
             currentCategoryFilter = category;
+            updatePillStyles();
             filterProducts();
         });
+        categoryPillButtons.put(btn, category);
         return btn;
+    }
+
+    private void updatePillStyles() {
+        for (java.util.Map.Entry<RoundedButton, ProductCategory> entry : categoryPillButtons.entrySet()) {
+            if (entry.getValue() == currentCategoryFilter) {
+                entry.getKey().setColors(ACCENT, Color.WHITE, ACCENT);
+            } else {
+                entry.getKey().setColors(SURFACE, TEXT_SECONDARY, BORDER);
+            }
+        }
     }
 
     private JPanel createFooterPanel() {
         JPanel footer = new JPanel(new BorderLayout());
-        footer.setBackground(new Color(24, 27, 33));
+        footer.setBackground(APP_BACKGROUND);
         footer.setBorder(new EmptyBorder(8, 20, 8, 20));
 
         JLabel info = new JLabel("X-Market POS Terminali • Ürünlere tıklayarak sepete ekleyebilir, sağdaki panelden ödeme yapabilirsiniz.");
         info.setFont(new Font("Segoe UI", Font.PLAIN, 12));
-        info.setForeground(new Color(130, 140, 160));
+        info.setForeground(TEXT_SECONDARY);
 
         JLabel tech = new JLabel("Java 25 • Enterprise Architecture • POS Checkout & Receipt System");
         tech.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-        tech.setForeground(new Color(90, 100, 120));
+        tech.setForeground(TEXT_MUTED);
 
         footer.add(info, BorderLayout.WEST);
         footer.add(tech, BorderLayout.EAST);
@@ -392,9 +455,9 @@ public class MarketPosGui extends JFrame implements CartEventListener {
             protected void paintComponent(Graphics g) {
                 Graphics2D g2 = (Graphics2D) g.create();
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(new Color(30, 34, 43));
+                g2.setColor(SURFACE);
                 g2.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
-                g2.setColor(new Color(50, 56, 70));
+                g2.setColor(BORDER);
                 g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 16, 16);
                 g2.dispose();
             }
@@ -410,7 +473,7 @@ public class MarketPosGui extends JFrame implements CartEventListener {
 
         JLabel code = new JLabel("#" + p.getCode());
         code.setFont(new Font("Segoe UI", Font.BOLD, 11));
-        code.setForeground(new Color(120, 130, 150));
+        code.setForeground(TEXT_SECONDARY);
 
         top.add(icon, BorderLayout.WEST);
         top.add(code, BorderLayout.EAST);
@@ -422,16 +485,16 @@ public class MarketPosGui extends JFrame implements CartEventListener {
 
         JLabel name = new JLabel(p.getName());
         name.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        name.setForeground(Color.WHITE);
+        name.setForeground(TEXT_PRIMARY);
 
         JLabel price = new JLabel(String.format("%.2f ₺ / %s", p.getUnitPrice(), p.getUnitType().getSymbol()));
         price.setFont(new Font("Segoe UI", Font.BOLD, 14));
-        price.setForeground(new Color(0, 215, 255));
+        price.setForeground(ACCENT_DARK);
 
         boolean inStock = p.getStock() > 0;
         JLabel stock = new JLabel(inStock ? "Stok: " + p.getStock() + " " + p.getUnitType().getSymbol() : "TÜKENDİ");
         stock.setFont(new Font("Segoe UI", Font.PLAIN, 11));
-        stock.setForeground(inStock ? new Color(130, 140, 160) : Color.RED);
+        stock.setForeground(inStock ? TEXT_SECONDARY : DANGER);
 
         mid.add(name);
         mid.add(price);
@@ -439,7 +502,9 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         card.add(mid, BorderLayout.CENTER);
 
         // Alt: Ekle Butonu
-        JButton btnAdd = createStyledButton(inStock ? "+ Sepete Ekle" : "Stok Yok", inStock ? new Color(0, 140, 220) : new Color(60, 65, 75), Color.WHITE);
+        JButton btnAdd = inStock
+                ? createStyledButton("+ Sepete Ekle", ACCENT, Color.WHITE, null)
+                : createStyledButton("Stok Yok", DISABLED_BG, TEXT_MUTED, BORDER);
         btnAdd.setEnabled(inStock);
         btnAdd.addActionListener(e -> controller.addToCart(p.getCode(), 1));
         card.add(btnAdd, BorderLayout.SOUTH);
@@ -461,10 +526,11 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         }
 
         lblCartBadge.setText(cart.getItemCount() + " Ürün");
-        lblSubtotal.setText(String.format("%-22s %12.2f ₺", "Ara Toplam:", cart.getSubtotal()));
-        lblDiscount.setText(String.format("%-22s -%11.2f ₺", "İndirim Tutarı:", cart.getDiscountAmount()));
-        lblTax.setText(String.format("%-22s %12.2f ₺", "KDV Tutarı (%10):", cart.getTaxAmount()));
-        lblTotal.setText(String.format("%-18s %12.2f ₺", "GENEL TOPLAM:", cart.getTotalAmount()));
+        lblSubtotal.setText(String.format("%.2f ₺", cart.getSubtotal()));
+        lblDiscount.setText(String.format("-%.2f ₺", cart.getDiscountAmount()));
+        lblDiscount.setForeground(cart.getDiscountAmount() > 0 ? DANGER_TEXT : TEXT_PRIMARY);
+        lblTax.setText(String.format("%.2f ₺", cart.getTaxAmount()));
+        lblTotal.setText(String.format("%.2f ₺", cart.getTotalAmount()));
     }
 
     private void openCheckoutDialog() {
@@ -477,27 +543,38 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         JDialog dialog = new JDialog(this, "💳 Kasa & Ödeme İşlemi", true);
         dialog.setSize(440, 360);
         dialog.setLocationRelativeTo(this);
-        dialog.getContentPane().setBackground(new Color(28, 32, 40));
+        dialog.getContentPane().setBackground(APP_BACKGROUND);
         dialog.setLayout(new GridLayout(5, 1, 10, 10));
         ((JPanel) dialog.getContentPane()).setBorder(new EmptyBorder(15, 20, 15, 20));
 
         double total = cart.getTotalAmount();
         JLabel lblTotalInfo = new JLabel(String.format("Ödenecek Toplam Tutar: %.2f ₺", total), SwingConstants.CENTER);
         lblTotalInfo.setFont(new Font("Segoe UI", Font.BOLD, 16));
-        lblTotalInfo.setForeground(new Color(0, 230, 118));
+        lblTotalInfo.setForeground(TEXT_PRIMARY);
 
         JPanel payMethodPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
         payMethodPanel.setOpaque(false);
         JComboBox<PaymentMethod> comboMethod = new JComboBox<>(PaymentMethod.values());
         comboMethod.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        payMethodPanel.add(new JLabel("Ödeme Yöntemi: "));
+        comboMethod.setBackground(SURFACE);
+        comboMethod.setForeground(TEXT_PRIMARY);
+        JLabel lblMethod = new JLabel("Ödeme Yöntemi: ");
+        lblMethod.setForeground(TEXT_PRIMARY);
+        payMethodPanel.add(lblMethod);
         payMethodPanel.add(comboMethod);
 
         JPanel cashPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 0));
         cashPanel.setOpaque(false);
         JLabel lblPaid = new JLabel("Verilen Nakit (₺): ");
-        lblPaid.setForeground(Color.WHITE);
+        lblPaid.setForeground(TEXT_PRIMARY);
         JTextField txtPaid = new JTextField(String.format("%.2f", total), 8);
+        txtPaid.setBackground(SURFACE);
+        txtPaid.setForeground(TEXT_PRIMARY);
+        txtPaid.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        txtPaid.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER, 1),
+                new EmptyBorder(5, 8, 5, 8)
+        ));
         cashPanel.add(lblPaid);
         cashPanel.add(txtPaid);
 
@@ -507,7 +584,7 @@ public class MarketPosGui extends JFrame implements CartEventListener {
             if (!isCash) txtPaid.setText(String.format("%.2f", total));
         });
 
-        JButton btnPayConfirm = createStyledButton("Ödemeyi Tamamla ve Fiş Kes", new Color(0, 168, 85), Color.WHITE);
+        JButton btnPayConfirm = createStyledButton("Ödemeyi Tamamla ve Fiş Kes", ACCENT, Color.WHITE, null);
         btnPayConfirm.setFont(new Font("Segoe UI", Font.BOLD, 14));
         btnPayConfirm.addActionListener(e -> {
             try {
@@ -534,22 +611,29 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         JDialog rDialog = new JDialog(this, "🧾 Satış Fişi / Fatura", true);
         rDialog.setSize(420, 560);
         rDialog.setLocationRelativeTo(this);
-        rDialog.getContentPane().setBackground(new Color(245, 245, 245));
+        rDialog.getContentPane().setBackground(APP_BACKGROUND);
         rDialog.setLayout(new BorderLayout(10, 10));
 
         JTextArea txt = new JTextArea(receipt.formatReceiptText());
         txt.setFont(new Font("Consolas", Font.PLAIN, 12));
         txt.setEditable(false);
-        txt.setBackground(new Color(255, 255, 250));
-        txt.setForeground(Color.BLACK);
+        txt.setBackground(SURFACE);
+        txt.setForeground(TEXT_PRIMARY);
         txt.setBorder(new EmptyBorder(15, 15, 15, 15));
 
-        JButton btnClose = new JButton("Kapat & Yeni Alışveriş");
+        JButton btnClose = createStyledButton("Kapat & Yeni Alışveriş", ACCENT, Color.WHITE, null);
         btnClose.setFont(new Font("Segoe UI", Font.BOLD, 13));
         btnClose.addActionListener(e -> rDialog.dispose());
 
-        rDialog.add(new JScrollPane(txt), BorderLayout.CENTER);
-        rDialog.add(btnClose, BorderLayout.SOUTH);
+        JScrollPane receiptScroll = new JScrollPane(txt);
+        receiptScroll.setBorder(BorderFactory.createLineBorder(BORDER, 1));
+        JPanel closeWrap = new JPanel(new BorderLayout());
+        closeWrap.setOpaque(false);
+        closeWrap.setBorder(new EmptyBorder(0, 0, 12, 0));
+        closeWrap.add(btnClose, BorderLayout.CENTER);
+        ((JPanel) rDialog.getContentPane()).setBorder(new EmptyBorder(12, 12, 0, 12));
+        rDialog.add(receiptScroll, BorderLayout.CENTER);
+        rDialog.add(closeWrap, BorderLayout.SOUTH);
         rDialog.setVisible(true);
     }
 
@@ -557,7 +641,7 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         JDialog dialog = new JDialog(this, "📦 Ürün & Stok Yönetimi", true);
         dialog.setSize(620, 480);
         dialog.setLocationRelativeTo(this);
-        dialog.getContentPane().setBackground(new Color(28, 32, 40));
+        dialog.getContentPane().setBackground(APP_BACKGROUND);
         dialog.setLayout(new BorderLayout(10, 10));
 
         String[] cols = {"Kod", "Ürün Adı", "Kategori", "Fiyat (₺)", "Stok"};
@@ -567,11 +651,13 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         }
         JTable table = new JTable(model);
         table.setRowHeight(26);
+        table.setFont(new Font("Segoe UI", Font.PLAIN, 13));
+        styleTable(table);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
         actions.setOpaque(false);
 
-        JButton btnAdd = createStyledButton("➕ Yeni Ürün Ekle", new Color(0, 140, 220), Color.WHITE);
+        JButton btnAdd = createSecondaryButton("➕ Yeni Ürün Ekle");
         btnAdd.addActionListener(e -> {
             String name = JOptionPane.showInputDialog(dialog, "Ürün Adı:");
             if (name != null && !name.trim().isEmpty()) {
@@ -583,7 +669,7 @@ public class MarketPosGui extends JFrame implements CartEventListener {
             }
         });
 
-        JButton btnUpdateStock = createStyledButton("📈 Stok Güncelle (+20)", new Color(40, 130, 75), Color.WHITE);
+        JButton btnUpdateStock = createStyledButton("📈 Stok Güncelle (+20)", ACCENT, Color.WHITE, null);
         btnUpdateStock.addActionListener(e -> {
             int row = table.getSelectedRow();
             if (row >= 0) {
@@ -598,7 +684,11 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         actions.add(btnAdd);
         actions.add(btnUpdateStock);
 
-        dialog.add(new JScrollPane(table), BorderLayout.CENTER);
+        JScrollPane tableScroll = new JScrollPane(table);
+        tableScroll.getViewport().setBackground(SURFACE);
+        tableScroll.setBorder(BorderFactory.createLineBorder(BORDER, 1));
+        ((JPanel) dialog.getContentPane()).setBorder(new EmptyBorder(12, 12, 0, 12));
+        dialog.add(tableScroll, BorderLayout.CENTER);
         dialog.add(actions, BorderLayout.SOUTH);
         dialog.setVisible(true);
     }
@@ -624,17 +714,132 @@ public class MarketPosGui extends JFrame implements CartEventListener {
         SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this, errorMessage, "Market Uyarısı", JOptionPane.WARNING_MESSAGE));
     }
 
-    private JButton createStyledButton(String text, Color bg, Color fg) {
-        JButton btn = new JButton(text);
+    private JButton createStyledButton(String text, Color bg, Color fg, Color border) {
+        RoundedButton btn = new RoundedButton(text, bg, fg, border, 10);
         btn.setFont(new Font("Segoe UI", Font.BOLD, 12));
-        btn.setBackground(bg);
-        btn.setForeground(fg);
-        btn.setFocusPainted(false);
-        btn.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(bg.brighter(), 1),
-                BorderFactory.createEmptyBorder(6, 12, 6, 12)
-        ));
-        btn.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btn.setBorder(BorderFactory.createEmptyBorder(8, 14, 8, 14));
         return btn;
+    }
+
+    private JButton createSecondaryButton(String text) {
+        return createStyledButton(text, SURFACE, TEXT_PRIMARY, BORDER);
+    }
+
+    private void styleTable(JTable table) {
+        table.setBackground(SURFACE);
+        table.setForeground(TEXT_PRIMARY);
+        table.setSelectionBackground(ACCENT_SOFT);
+        table.setSelectionForeground(TEXT_PRIMARY);
+        table.setGridColor(BORDER);
+        table.setShowVerticalLines(false);
+        table.setShowHorizontalLines(true);
+        table.setIntercellSpacing(new Dimension(0, 1));
+        table.setFillsViewportHeight(true);
+        DefaultTableCellRenderer cellRenderer = createCellRenderer();
+        table.setDefaultRenderer(Object.class, cellRenderer);
+        table.setDefaultRenderer(Number.class, cellRenderer);
+
+        JTableHeader header = table.getTableHeader();
+        header.setReorderingAllowed(false);
+        header.setDefaultRenderer((tbl, value, isSelected, hasFocus, row, column) -> {
+            JLabel l = new JLabel(value == null ? "" : value.toString());
+            l.setOpaque(true);
+            l.setBackground(SURFACE_ALT);
+            l.setForeground(TEXT_SECONDARY);
+            l.setFont(new Font("Segoe UI", Font.BOLD, 12));
+            l.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER),
+                    new EmptyBorder(8, 10, 8, 10)
+            ));
+            return l;
+        });
+    }
+
+    private DefaultTableCellRenderer createCellRenderer() {
+        return new DefaultTableCellRenderer() {
+            @Override
+            public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+                                                           boolean hasFocus, int row, int column) {
+                super.getTableCellRendererComponent(table, value, isSelected, false, row, column);
+                setBorder(new EmptyBorder(0, 10, 0, 10));
+                setForeground(TEXT_PRIMARY);
+                if (isSelected) {
+                    setBackground(ACCENT_SOFT);
+                } else {
+                    setBackground(row % 2 == 0 ? SURFACE : SURFACE_ALT);
+                }
+                return this;
+            }
+        };
+    }
+
+    /**
+     * Look & Feel'den bağımsız, kendi rengini çizen yuvarlatılmış buton.
+     * (Windows sistem teması JButton arka plan rengini yok saydığı için gerekli.)
+     */
+    private static class RoundedButton extends JButton {
+        private Color base;
+        private Color fg;
+        private Color borderColor;
+        private final int arc;
+
+        RoundedButton(String text, Color base, Color fg, Color borderColor, int arc) {
+            super(text);
+            this.arc = arc;
+            setColors(base, fg, borderColor);
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setOpaque(false);
+            setRolloverEnabled(true);
+            setCursor(new Cursor(Cursor.HAND_CURSOR));
+        }
+
+        void setColors(Color base, Color fg, Color borderColor) {
+            this.base = base;
+            this.fg = fg;
+            this.borderColor = borderColor;
+            setForeground(fg);
+            repaint();
+        }
+
+        private static Color shade(Color c, double factor) {
+            return new Color(
+                    (int) Math.max(0, Math.min(255, c.getRed() * factor)),
+                    (int) Math.max(0, Math.min(255, c.getGreen() * factor)),
+                    (int) Math.max(0, Math.min(255, c.getBlue() * factor)));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+            ButtonModel m = getModel();
+            Color fill = base;
+            if (isEnabled()) {
+                if (m.isPressed()) fill = shade(base, 0.88);
+                else if (m.isRollover()) fill = shade(base, 0.95);
+            }
+            int w = getWidth();
+            int h = getHeight();
+            int a = Math.min(arc, h);
+            g2.setColor(fill);
+            g2.fillRoundRect(0, 0, w, h, a, a);
+            if (borderColor != null) {
+                g2.setColor(borderColor);
+                g2.drawRoundRect(0, 0, w - 1, h - 1, a, a);
+            }
+
+            g2.setFont(getFont());
+            g2.setColor(fg);
+            FontMetrics fm = g2.getFontMetrics();
+            String text = getText();
+            int tx = (w - fm.stringWidth(text)) / 2;
+            int ty = (h - fm.getHeight()) / 2 + fm.getAscent();
+            g2.drawString(text, tx, ty);
+            g2.dispose();
+        }
     }
 }
